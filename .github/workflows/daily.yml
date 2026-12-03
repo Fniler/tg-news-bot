@@ -1,0 +1,29 @@
+name: daily-digest
+
+on:
+  schedule:
+    - cron: "57 4 * * *"   # 04:57 UTC = 07:57 по Минску
+  workflow_dispatch:        # кнопка ручного запуска
+
+permissions:
+  contents: write
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python bot.py
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.CHAT_ID }}
+      - name: Сохранить новости для кнопки
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add news.json
+          git diff --cached --quiet || git commit -m "news"
+          git push
