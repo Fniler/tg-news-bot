@@ -38,9 +38,9 @@ TOPIC = re.compile(
 
 # Явные маркеры рекламы и промо (без обычных слов вроде «купить» или «акция»)
 IGNORE_TITLE = re.compile(
-    r"«хакер[а-я]*»|спецвыпуск|спецпроект|промокод|вебинар|лайфхак|"
+    r"спецвыпуск|спецпроект|промокод|вебинар|"
     r"sponsored|advertisement|partner content|paid post|webinar|"
-    r"whitepaper|buyer'?s guide|book a demo|life ?hack|growth ?hack",
+    r"whitepaper|buyer'?s guide|book a demo|growth ?hack",
     re.IGNORECASE,
 )
 IGNORE_BODY = re.compile(
