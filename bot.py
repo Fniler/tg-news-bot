@@ -36,9 +36,14 @@ TOPIC = re.compile(
     re.IGNORECASE,
 )
 
-# Исключаем рекламу, спецвыпуски и упоминания самого журнала «Хакер»
+# Исключаем рекламу, партнёрские материалы, вебинары, курсы, акции и промо
 IGNORE = re.compile(
-    r"«хакер[а-я]*»|спецвыпуск|подарк|скидк|промокод|вебинар|подписк|магазин",
+    r"«хакер[а-я]*»|спецвыпуск|спецпроект|реклам|партн[её]рск|на правах|erid|"
+    r"подарк|скидк|промокод|акция|распродаж|подписк|магазин|купить|заказать|"
+    r"вебинар|конференци|митап|приглашаем|регистрируйтесь|обучени|курс[а-я]*\b|лайфхак|"
+    r"sponsored|advertisement|partner content|webinar|register now|free trial|"
+    r"discount|promo ?code|black friday|cyber monday|gift guide|whitepaper|"
+    r"e-?book|buyer'?s guide|book a demo|masterclass|summit|life ?hack|growth ?hack",
     re.IGNORECASE,
 )
 
@@ -84,10 +89,11 @@ def parse_feed(data, source, lang, since):
                 date = date.replace(tzinfo=timezone.utc)
         except (TypeError, ValueError):
             continue
-        if title and link and date >= since and TOPIC.search(title) and not IGNORE.search(title):
+        summary = clean(node.findtext("description"))
+        if title and link and date >= since and TOPIC.search(title) and not IGNORE.search(title) and not IGNORE.search(summary):
             items.append({"title": title, "link": link, "source": source,
                           "lang": lang, "date": date,
-                          "summary": clean(node.findtext("description"))})
+                          "summary": summary})
     return items
 
 
