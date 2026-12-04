@@ -55,8 +55,9 @@ COMMON_LATIN = {
 
 
 def clean(text):
-    """Убирает HTML и обрезает описание по целому слову."""
+    """Убирает HTML, хвостовые [...] / 'Читать далее' и обрезает по целому слову."""
     text = " ".join(html.unescape(re.sub(r"<[^>]+>", " ", text or "")).split())
+    text = re.sub(r"\s*(?:\[\.\.\.\]|\[…\]|Читать далее\.?|Read more\.?)\s*$", "", text, flags=re.IGNORECASE)
     return text if len(text) <= 400 else text[:400].rsplit(" ", 1)[0] + "…"
 
 
