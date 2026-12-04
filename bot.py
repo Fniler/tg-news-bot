@@ -47,8 +47,10 @@ STOP = {
 
 # Общие латинские слова: по ним одним новости не объединяются
 COMMON_LATIN = {
-    "data", "breac", "leak", "hack", "hacke", "ranso", "cyber", "attac", "micro",
-    "googl", "windo", "andro", "apple", "linux", "new", "the", "for",
+    "data", "breac", "leak", "leaks", "hack", "hacke", "ranso", "cyber", "attac",
+    "micro", "googl", "windo", "andro", "apple", "linux", "new", "the", "for",
+    "milli", "confi", "serve", "cloud", "secur", "repor", "updat", "users", "stole",
+    "alert", "warni", "criti", "flaw", "vulne", "patch", "group", "gang", "claim",
 }
 
 
@@ -83,15 +85,34 @@ def parse_feed(data, source, lang, since):
 
 
 def translate(text):
-    """Бесплатный неофициальный адрес Google Переводчика. Ключ не нужен."""
+    """Бесплатный перевод через Google Translate с резервом через MyMemory."""
+    if not text or not re.search(r"[a-zA-Z]", text):
+        return text
+
     query = urllib.parse.urlencode(
         {"client": "gtx", "sl": "en", "tl": "ru", "dt": "t", "q": text})
+    for attempt in range(2):
+        try:
+            data = json.loads(fetch("https://translate.googleapis.com/translate_a/single?" + query))
+            translated = "".join(part[0] for part in data[0] if part[0])
+            if translated and translated.strip() != text.strip():
+                return translated
+        except Exception as error:
+            print(f"Google перевод попытка {attempt + 1} не удалась:", error)
+        time.sleep(1)
+
+    # Резервный бесплатный переводчик MyMemory (без ключа)
     try:
-        data = json.loads(fetch("https://translate.googleapis.com/translate_a/single?" + query))
-        return "".join(part[0] for part in data[0] if part[0])
+        mm_query = urllib.parse.urlencode({"q": text[:500], "langpair": "en|ru"})
+        mm_data = json.loads(fetch("https://api.mymemory.translated.net/get?" + mm_query))
+        if mm_data.get("responseStatus") == 200:
+            translated = mm_data.get("responseData", {}).get("translatedText", "")
+            if translated and translated.strip() != text.strip():
+                return html.unescape(translated)
     except Exception as error:
-        print("Перевод не удался:", error)
-        return text
+        print("MyMemory перевод не удался:", error)
+
+    return text
 
 
 def keywords(title):
@@ -129,17 +150,28 @@ def make_message(group):
     links = {}
     for item in group:
         links.setdefault(item["source"], item["link"])
-    sources = "\n".join(f"{name}: {link}" for name, link in links.items())
+    sources = ", ".join(
+        f'<a href="{html.escape(link, quote=True)}">{idx}</a>'
+        for idx, link in enumerate(links.values(), 1)
+    )
     summary = best["summary"]
     if summary and best["lang"] == "en":
         summary = translate(summary)
-    text = f"{best['ru']}\n\n{summary}".strip()
-    return f"{text}\n\nИсточники ({len(links)}):\n{sources}"
+        time.sleep(0.5)
+    title_html = f"<b>{html.escape(best['ru'])}</b>"
+    summary_html = html.escape(summary) if summary else ""
+    text = f"{title_html}\n\n{summary_html}".strip()
+    return f"{text}\n\nИсточники: {sources}"
 
 
 def send(text, button=None):
     token = os.environ["BOT_TOKEN"]
-    data = {"chat_id": os.environ["CHAT_ID"], "text": text[:4000]}
+    data = {
+        "chat_id": os.environ["CHAT_ID"],
+        "text": text[:4000],
+        "parse_mode": "HTML",
+        "disable_web_page_preview": "true",
+    }
     if button:
         data["reply_markup"] = json.dumps(
             {"inline_keyboard": [[{"text": "Ещё новость", "callback_data": button}]]})
@@ -148,12 +180,35 @@ def send(text, button=None):
         f"https://api.telegram.org/bot{token}/sendMessage", body.encode(), timeout=30)
 
 
+def load_seen():
+    """Загружает ссылки уже отправленных ранее новостей из news.json."""
+    if not os.path.exists("news.json"):
+        return []
+    try:
+        with open("news.json", "r", encoding="utf-8") as file:
+            prev = json.load(file)
+        seen = list(prev.get("seen", []))
+        for msg in prev.get("news", []):
+            for url in re.findall(r'href="([^"]+)"|https?://[^\s<>"\']+', msg):
+                if url not in seen:
+                    seen.append(url)
+        return seen
+    except Exception:
+        return []
+
+
 def main():
+    is_test = "--test" in sys.argv
+    seen_list = load_seen()
+    seen = set(seen_list)
+
     since = datetime.now(timezone.utc) - timedelta(hours=24)
     items, working = [], 0
     for source, url, lang in FEEDS:
         try:
             found = parse_feed(fetch(url), source, lang, since)
+            if not is_test:
+                found = [i for i in found if i["link"] not in seen]
             items += found
             working += 1
             print(f"OK  {source}: {len(found)}")
@@ -171,14 +226,27 @@ def main():
             item["ru"] = item["title"]
 
     # Первую новость присылаем сразу, остальные ждут нажатия кнопки
-    messages = [make_message(g) for g in cluster(items)[:MAX_NEWS]]
+    top_groups = cluster(items)[:MAX_NEWS]
+    messages = [make_message(g) for g in top_groups]
     day = datetime.now(timezone.utc).strftime("%Y%m%d")
-    with open("news.json", "w", encoding="utf-8") as file:
-        json.dump({"day": day, "news": messages}, file, ensure_ascii=False, indent=1)
 
-    text = messages[0] if messages else "За последние сутки новостей о взломах и утечках не найдено."
+    if not is_test:
+        for g in top_groups:
+            for i in g:
+                if i["link"] not in seen:
+                    seen.add(i["link"])
+                    seen_list.append(i["link"])
+        with open("news.json", "w", encoding="utf-8") as file:
+            json.dump(
+                {"day": day, "news": messages, "seen": seen_list[-300:]},
+                file,
+                ensure_ascii=False,
+                indent=1,
+            )
+
+    text = messages[0] if messages else "За последние сутки новых новостей о взломах и утечках не найдено."
     button = f"{day}:1" if len(messages) > 1 else None
-    if "--test" in sys.argv:
+    if is_test:
         print(f"\n{text}\nкнопка: {button}")
     else:
         send(text, button)

@@ -28,7 +28,12 @@ export default {
     await api("answerCallbackQuery", { callback_query_id: query.id });
     // Убираем кнопку со старого сообщения, чтобы не было повторов
     await api("editMessageReplyMarkup", { chat_id: env.CHAT_ID, message_id: query.message.message_id });
-    const message = { chat_id: env.CHAT_ID, text: data.news[n].slice(0, 4000) };
+    const message = {
+      chat_id: env.CHAT_ID,
+      text: data.news[n].slice(0, 4000),
+      parse_mode: "HTML",
+      disable_web_page_preview: true,
+    };
     if (data.news[n + 1]) {
       message.reply_markup = { inline_keyboard: [[{ text: "Ещё новость", callback_data: `${day}:${n + 1}` }]] };
     }
