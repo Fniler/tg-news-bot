@@ -36,14 +36,16 @@ TOPIC = re.compile(
     re.IGNORECASE,
 )
 
-# Исключаем рекламу, партнёрские материалы, вебинары, курсы, акции и промо
-IGNORE = re.compile(
-    r"«хакер[а-я]*»|спецвыпуск|спецпроект|реклам|партн[её]рск|на правах|erid|"
-    r"подарк|скидк|промокод|акция|распродаж|подписк|магазин|купить|заказать|"
-    r"вебинар|конференци|митап|приглашаем|регистрируйтесь|обучени|курс[а-я]*\b|лайфхак|"
-    r"sponsored|advertisement|partner content|webinar|register now|free trial|"
-    r"discount|promo ?code|black friday|cyber monday|gift guide|whitepaper|"
-    r"e-?book|buyer'?s guide|book a demo|masterclass|summit|life ?hack|growth ?hack",
+# Явные маркеры рекламы и промо (без обычных слов вроде «купить» или «акция»)
+IGNORE_TITLE = re.compile(
+    r"«хакер[а-я]*»|спецвыпуск|спецпроект|промокод|вебинар|лайфхак|"
+    r"sponsored|advertisement|partner content|paid post|webinar|"
+    r"whitepaper|buyer'?s guide|book a demo|life ?hack|growth ?hack",
+    re.IGNORECASE,
+)
+IGNORE_BODY = re.compile(
+    r"\berid\b|на правах рекламы|партн[её]рск(?:ий|ая|ое|ие) материал|"
+    r"sponsored content|partner content|paid post",
     re.IGNORECASE,
 )
 
@@ -90,7 +92,15 @@ def parse_feed(data, source, lang, since):
         except (TypeError, ValueError):
             continue
         summary = clean(node.findtext("description"))
-        if title and link and date >= since and TOPIC.search(title) and not IGNORE.search(title) and not IGNORE.search(summary):
+        if (
+            title
+            and link
+            and date >= since
+            and TOPIC.search(title)
+            and not IGNORE_TITLE.search(title)
+            and not IGNORE_BODY.search(title)
+            and not IGNORE_BODY.search(summary)
+        ):
             items.append({"title": title, "link": link, "source": source,
                           "lang": lang, "date": date,
                           "summary": summary})
