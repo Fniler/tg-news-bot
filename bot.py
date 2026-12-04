@@ -36,6 +36,12 @@ TOPIC = re.compile(
     re.IGNORECASE,
 )
 
+# Исключаем рекламу, спецвыпуски и упоминания самого журнала «Хакер»
+IGNORE = re.compile(
+    r"«хакер[а-я]*»|спецвыпуск|подарк|скидк|промокод|вебинар|подписк|магазин",
+    re.IGNORECASE,
+)
+
 # Частые слова не должны объединять разные новости
 STOP = {
     "после", "более", "данны", "утечк", "взлом", "хакер", "атака", "атаки", "атако",
@@ -78,7 +84,7 @@ def parse_feed(data, source, lang, since):
                 date = date.replace(tzinfo=timezone.utc)
         except (TypeError, ValueError):
             continue
-        if title and link and date >= since and TOPIC.search(title):
+        if title and link and date >= since and TOPIC.search(title) and not IGNORE.search(title):
             items.append({"title": title, "link": link, "source": source,
                           "lang": lang, "date": date,
                           "summary": clean(node.findtext("description"))})
