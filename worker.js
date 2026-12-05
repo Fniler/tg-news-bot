@@ -1,6 +1,20 @@
-// Cloudflare Worker: отвечает на кнопку «Ещё новость».
-// Переменные: BOT_TOKEN, CHAT_ID, WEBHOOK_SECRET, NEWS_URL
+// Cloudflare Worker: отвечает на кнопку «Ещё новость» и запускает рассылку в 08:00 МСК.
+// Переменные: BOT_TOKEN, CHAT_ID, WEBHOOK_SECRET, NEWS_URL, GITHUB_TOKEN
 export default {
+  async scheduled(event, env) {
+    if (!env.GITHUB_TOKEN) return;
+    await fetch("https://api.github.com/repos/Fniler/tg-news-bot/actions/workflows/daily.yml/dispatches", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+        Accept: "application/vnd.github+json",
+        "User-Agent": "tg-news-bot-worker",
+        "X-GitHub-Api-Version": "2022-11-28",
+      },
+      body: JSON.stringify({ ref: "main" }),
+    });
+  },
+
   async fetch(request, env) {
     if (request.headers.get("X-Telegram-Bot-Api-Secret-Token") !== env.WEBHOOK_SECRET) {
       return new Response("forbidden", { status: 403 });
