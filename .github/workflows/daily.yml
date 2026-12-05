@@ -1,9 +1,7 @@
 name: daily-digest
 
 on:
-  schedule:
-    - cron: "57 4 * * *"   # 04:57 UTC = 07:57 по Минску
-  workflow_dispatch:        # кнопка ручного запуска
+  workflow_dispatch:        # только ручной запуск (автозапуск перенесён в Cloudflare Worker)
 
 permissions:
   contents: write
